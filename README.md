@@ -1,10 +1,22 @@
 # GLB Diet
 
+[**Open the interactive planner →**](https://akkjvirgem.github.io/glb-diet/) · [Report a problem](https://github.com/AKKJvirgem/glb-diet/issues)
+
 **Which texture should I shrink first?** Give a GLB a memory budget, lock images you care about, and get a short list of resolution changes. Works offline with Python 3.10+ and the standard library.
 
 [Guia em português](GUIA.md) · [Download ZIP](https://github.com/AKKJvirgem/glb-diet/archive/refs/heads/main.zip)
 
-## Try it without a model
+## In the browser
+
+1. Try the radio with a simulated inventory, or drop a self-contained GLB 2.0 file (up to 128 MiB). Three.js loads from jsDelivr. The app processes your model locally.
+2. Set a budget in MiB. Lock the images you want to preserve and check which material slots would change. The viewer always shows the original geometry and textures.
+3. Save the JSON plan, apply changes to a copy in your editor, then scan the new export. External references are disabled. Unsupported images can make the estimate partial. Compressed geometry may have no preview.
+
+### Character test
+
+A character with 20 embedded images came to **102.67 MiB** under the RGBA8 model. With the three head maps locked and a **64 MiB** target, the plan proposed ten 1024² → 512² changes. Scanning a separately resized copy confirmed **62.67 MiB** under the same assumptions. This is a texture estimate, not a measured GPU saving.
+
+## Python CLI · try it without a model
 
 Extract the ZIP and open a terminal in the project folder. On Windows, try `py` in place of `python`.
 
@@ -35,7 +47,7 @@ python -m unittest -v
 - The planner minimizes **half-resolution steps**, not perceived quality loss. Each step drops the largest mip level. Since savings decrease along each chain, taking the biggest available saving first minimizes the number of steps. The default minimum new long edge is 256 pixels.
 - Exit codes are 0 for success, 1 for a current unique estimate above budget or a comparison increase, and 2 for incomplete scans or errors. A feasible plan does not make an over-budget input pass.
 
-## Model and limits
+## CLI model and limits
 
 RGBA8, four bytes per pixel with a full mip chain to 1×1. These estimates exclude geometry, GPU compression, alignment and runtime caching. They are not measurements of VRAM. Byte-identical images are grouped by SHA-256. Re-encoded copies can differ. The comparison reports added and removed content, not semantic matches.
 

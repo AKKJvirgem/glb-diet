@@ -1,0 +1,333 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' https://cdn.jsdelivr.net; style-src 'unsafe-inline'; img-src blob: data:; connect-src blob:; base-uri 'none'; form-action 'none'">
+<title>GLB Diet — Texture budget planner</title>
+<meta name="description" content="Open a GLB locally, find repeated textures and test which images to shrink to meet a memory budget.">
+<style>
+*{box-sizing:border-box}body{margin:0;background:#101214;color:#f3f4ef;font:15px/1.5 system-ui,sans-serif;--mut:#a4adb2;--mint:#bbfca0;--line:#35393c;color-scheme:dark}
+header,main,footer{max-width:1320px;margin:auto;padding:0 4%}
+header,.line,footer{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+header{padding-block:20px;border-bottom:1px solid var(--line)}strong{font-size:21px;letter-spacing:-1px}strong svg{vertical-align:-6px;margin-right:7px}
+a{color:inherit;text-decoration:none}a:hover{text-decoration:underline}
+button,input,.action,select{font:inherit;color:inherit;border:1px solid #484e51;border-radius:8px;background:#212528;padding:9px 14px;font-weight:550;cursor:pointer}
+button:hover,.action:hover{border-color:var(--mint);text-decoration:none}button:disabled{opacity:.45;cursor:default}
+.primary{color:#162316;background:var(--mint);border-color:transparent}h1{font-size:clamp(27px,4vw,44px);letter-spacing:-.055em;line-height:1.13;margin:0 0 8px}
+h2{font-size:19px;letter-spacing:-.6px;margin:0}p{margin:0;color:var(--mut)}small,.mono,output{font:12px/1.5 ui-monospace,Consolas,monospace;color:var(--mut)}
+.intro{padding:32px 0 24px}.grid{display:grid;grid-template-columns:1.5fr 1fr;gap:16px}
+.panel{border:1px solid var(--line);border-radius:14px;background:#181b1d;padding:22px;min-width:0}
+#stage{background:radial-gradient(ellipse at 50% 36%,#394346,#202528 62%,#191d20);position:relative;min-height:375px;overflow:hidden;padding:0}
+canvas{display:block;touch-action:none;cursor:grab}#stage canvas{width:100%;height:100%;position:absolute}
+#label,#hint,#reset{position:absolute;z-index:1;max-width:90%;overflow-wrap:anywhere}
+#label{top:16px;left:18px;background:#101214af;padding:5px 10px;border-radius:6px;color:white}
+#hint{bottom:17px;left:18px;max-width:65%;color:#e4e9ee;text-shadow:0 1px 4px black}
+#reset{right:15px;bottom:15px;font-size:12px;padding:6px 10px}
+#status{color:#ffbd84;overflow-wrap:anywhere}#status:not(:empty){margin-bottom:16px}
+#target{width:86px;padding:6px 9px;cursor:text}select{padding:6px 9px}
+.stats{margin:22px 0}.num{font-size:clamp(24px,2.8vw,36px);font-weight:600;letter-spacing:-1.2px;line-height:1.25}
+.green,#saving{color:var(--mint)}.track{height:9px;border-radius:3px;background:#414749;overflow:hidden;margin:10px 0}
+#bar{height:100%;background:var(--mint)}#saving{font-size:14px;margin:8px 0 20px}
+.fields{border-top:1px solid var(--line);padding:15px 0;display:grid;gap:12px}
+#list{margin-top:16px}.row{display:grid;grid-template-columns:48px minmax(0,1.9fr) minmax(0,1fr) 125px 84px;align-items:center;gap:16px;padding:14px 0;border-top:1px solid var(--line)}
+.row img{width:48px;height:48px;border-radius:7px;object-fit:cover;background:#333}
+.row b,.row small{display:block;overflow-wrap:anywhere}.row .track{height:5px;margin:5px 0}
+.row input{accent-color:var(--mint);width:17px;height:17px;vertical-align:middle}
+#rows{margin-top:14px}footer{padding-block:24px 40px;color:var(--mut);font-size:13px}
+#method{font-size:13px;margin-top:12px}summary{cursor:pointer}body.drag #stage{outline:3px dashed var(--mint)}
+@media(max-width:850px){.grid{grid-template-columns:1fr}#stage{min-height:340px}.row{grid-template-columns:44px 1fr 86px;gap:8px}.row div:nth-child(4){grid-column:2}.intro{padding:20px 0}.panel{padding:16px}.action,button{font-size:14px}header small{display:none}}
+</style>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.180.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.180.0/examples/jsm/"}}</script>
+</head><body>
+<header><strong><svg width="28" height="28" viewBox="0 0 28 28" fill="none" stroke="#bbfca0" stroke-width="2.5"><path d="M2 8 14 2 26 8 14 14Z M2 14 14 20 26 14 M2 20 14 26 26 20"/></svg>GLB Diet</strong><small>LOCAL PROCESSING &nbsp; / &nbsp; NO UPLOADS</small><a class="action" href="https://github.com/AKKJvirgem/glb-diet" target="_blank" rel="noopener">☆ &nbsp; Star on GitHub ↗</a></header>
+<main><div class="line intro"><div><h1>Texture budget planner</h1><p>Drop a GLB anywhere. Find duplicates and choose what to shrink.</p></div>
+<div class="line"><button id="demo">Try example</button><button class="primary" id="openFile">＋ Open GLB</button><input id="file" hidden type="file" accept=".glb"></div></div>
+<div id="status" role="status">Loading the viewer… If this persists, check access to cdn.jsdelivr.net.</div>
+<div class="grid"><div id="stage"><small id="label">3D VIEW</small><small id="hint">Drag to orbit · Scroll to zoom</small><button id="reset">Reset view</button></div>
+<section class="panel"><div class="line"><h2>Memory estimate</h2><small>RGBA8 + MIPS</small></div>
+<div class="line stats"><div><small>UNIQUE / MiB</small><div class="num" id="before">—</div></div><span>→</span><div><small>PLANNED / MiB</small><div class="num green" id="after">—</div></div></div>
+<div class="track"><div id="bar"></div></div><div id="saving" aria-live="polite">Open a model to start</div>
+<div class="fields">
+<label class="line">Budget (MiB)<input type="number" id="target" min="0.01" step="any" value="32"></label>
+<label class="line">Minimum long edge<select id="floor"><option>64</option><option>128</option><option selected>256</option><option>512</option><option>1024</option></select></label></div>
+<button id="download" disabled>Save plan ↓</button>
+<p id="method">Estimates assume shared identical images and a full mip chain. Actual VRAM varies. The preview and source stay unchanged.</p></section></div>
+<section class="panel" id="list"><div class="line"><h2>Texture inventory</h2><small id="entries"></small></div>
+<p>Lock important images to keep their resolution. Apply suggested sizes in your editor.</p><div id="rows"></div></section>
+</main><footer><span>Embedded PNG, JPEG and WebP · GLB 2.0 up to 128 MiB · Use trusted files</span><a href="https://github.com/AKKJvirgem/glb-diet/issues">Report an issue ↗</a></footer>
+<script type="module">
+import * as T from 'three'
+import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js'
+import {OrbitControls} from 'three/addons/controls/OrbitControls.js'
+import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js'
+const $=id=>document.getElementById(id),MiB=1048576,fmt=n=>(n/MiB).toFixed(2)
+const scene=new T.Scene(),cam=new T.PerspectiveCamera(35,1,.01,100),stage=$('stage')
+let render,orbit,model,rows=[],report,busy=false,skips=0
+function draw(){render?.render(scene,cam)}
+function home(){
+ if(!orbit)return
+ cam.position.set(1.65,1.05,4.1/Math.min(1,cam.aspect||1))
+ orbit.target.set(0,0,0)
+ orbit.update()
+ draw()
+}
+try{
+ render=new T.WebGLRenderer({alpha:true,antialias:true})
+ render.setPixelRatio(Math.min(devicePixelRatio,2))
+ stage.append(render.domElement)
+ orbit=new OrbitControls(cam,render.domElement)
+ orbit.minDistance=.4
+ orbit.maxDistance=18
+ orbit.addEventListener('change',draw)
+ scene.add(new T.HemisphereLight(0xf3f7ff,0xb0a49e,1.7))
+ const light=new T.DirectionalLight(0xfff6e4,2.2)
+ light.position.set(4,6,4)
+ scene.add(light)
+ new ResizeObserver(()=>{
+ cam.aspect=stage.clientWidth/stage.clientHeight
+ cam.updateProjectionMatrix()
+ render.setSize(stage.clientWidth,stage.clientHeight,false)
+ draw()
+ }).observe(stage)
+}catch{$('hint').textContent='WebGL unavailable. Texture analysis still works.'}
+$('reset').onclick=home
+function display(obj){
+ if(model){
+ scene.remove(model)
+ model.traverse(x=>{
+ x.geometry?.dispose()
+ for(const m of [x.material].flat())if(m){
+ for(const v of Object.values(m))if(v?.isTexture){v.image?.close?.();v.dispose()}
+ m.dispose()
+ }
+ })
+ }
+ model=new T.Group()
+ if(obj){
+ const bounds=new T.Box3().setFromObject(obj)
+ if(!bounds.isEmpty()){
+ obj.position.sub(bounds.getCenter(new T.Vector3()))
+ model.add(obj)
+ model.scale.setScalar(2/Math.max(.0001,...bounds.getSize(new T.Vector3()).toArray()))
+ }else $('hint').textContent='No geometry in this scene'
+ }
+ scene.add(model)
+ home()
+}
+function cost(w,h){
+ let sum=0
+ while(true){
+ sum+=4*w*h
+ if(w===1&&h===1)return sum
+ w=Math.max(1,w>>1)
+ h=Math.max(1,h>>1)
+ }
+}
+function plan(){
+ const target=$('target').valueAsNumber*MiB
+ $('download').disabled=true
+ if(!(target>0&&Number.isFinite(target))){
+ $('saving').textContent='Enter a positive budget'
+ $('after').textContent='—'
+ return
+ }
+ let base=0,count=0
+ for(const r of rows){r.x=r.w;r.y=r.h;base+=r.bytes;count+=r.ids.length}
+ let total=base
+ while(total>target){
+ let pick=null
+ for(const r of rows)if(!r.lock&&Math.max(r.x,r.y)>=2*Number($('floor').value)&&(!pick||r.x*r.y>pick.x*pick.y))pick=r
+ if(!pick)break
+ total-=4*pick.x*pick.y
+ pick.x=Math.max(1,pick.x>>1)
+ pick.y=Math.max(1,pick.y>>1)
+ }
+ $('before').textContent=fmt(base)
+ $('after').textContent=fmt(total)
+ $('bar').style.width=(base?100*total/base:0)+'%'
+ $('saving').textContent=(skips?'Partial estimate · ':'')+(total>target?'Above budget':base?'Within budget':'No readable textures')+' · '+fmt(base-total)+' MiB saved'
+ $('entries').textContent=count+' readable · '+(count-rows.length)+(count-rows.length===1?' duplicate · ':' duplicates · ')+skips+' skipped'
+ for(const r of rows)r.result.textContent=r.w===r.x&&r.h===r.y?'Keep':'→ '+r.x+' × '+r.y
+ report={model:$('label').textContent,assumption:'Unique RGBA8, full mips',skipped:skips,budgetBytes:target,uniqueBytes:base,plannedBytes:total,images:rows.map(({name,ids,w,h,x,y,lock,uses})=>({name,ids,w,h,x,y,lock,uses}))}
+ $('download').disabled=!rows.length
+}
+$('target').oninput=$('floor').onchange=plan
+$('download').onclick=()=>{
+ const a=document.createElement('a')
+ a.href=URL.createObjectURL(new Blob([JSON.stringify(report,null,2)],{type:'application/json'}))
+ a.download='texture-plan.json'
+ a.click()
+ setTimeout(()=>URL.revokeObjectURL(a.href),5000)
+}
+function populate(data){
+ for(const r of rows)if(r.url.startsWith('blob:'))URL.revokeObjectURL(r.url)
+ rows=data.sort((a,b)=>b.bytes-a.bytes)
+ $('rows').replaceChildren()
+ for(const r of rows){
+ const el=document.createElement('div')
+ el.className='row'
+ el.innerHTML='<img alt=""><div><b></b><small></small></div><div><small></small><div class="track"><div style="height:100%;background:#b5c6ff"></div></div></div><div class="green mono"></div><label><input type="checkbox"> Lock</label>'
+ el.querySelector('img').src=r.url
+ el.querySelector('b').textContent=r.name
+ const [meta,amount]=el.querySelectorAll('small')
+ meta.textContent='ID '+r.ids.join(', ')+' · '+r.w+' × '+r.h+' · '+(r.uses.join(', ')||'No known slot')
+ amount.textContent=fmt(r.bytes)+' MiB'
+ el.querySelector('.track div').style.width=(100*r.bytes/rows[0].bytes)+'%'
+ r.result=el.querySelector('.green')
+ const check=el.querySelector('input')
+ check.setAttribute('aria-label','Lock '+r.name)
+ check.onchange=()=>{r.lock=check.checked;plan()}
+ $('rows').append(el)
+ }
+ plan()
+}
+async function audit(file){
+ if(busy||!file)return
+ busy=true
+ $('status').textContent='Reading locally…'
+ $('hint').textContent=render?'Drag to orbit · Scroll to zoom':'WebGL unavailable'
+ try{
+ if(file.size>128*MiB)throw Error('The file exceeds 128 MiB')
+ const buf=await file.arrayBuffer(),v=new DataView(buf),u=i=>v.getUint32(i,true)
+ if(buf.byteLength<20||u(0)!==0x46546c67||u(4)!==2||u(8)!==buf.byteLength||u(16)!==0x4e4f534a||u(12)>12*MiB)throw Error('Expected a GLB 2.0 file with up to 12 MiB of JSON')
+ const end=20+u(12),doc=JSON.parse(new TextDecoder().decode(new Uint8Array(buf,20,u(12))))
+ if(doc.asset?.version!=='2.0')throw Error('Expected glTF 2.0')
+ const images=doc.images||[],groups=new Map(),slots=new Map()
+ if(images.length>256)throw Error('Limit of 256 images exceeded')
+ if((doc.buffers||[]).some(b=>b.uri!=null)||images.some(im=>im.uri!=null))throw Error('Re-export with all files embedded. External and data URIs are disabled.')
+ const len=end+8<=buf.byteLength&&u(end+4)===0x004e4942?u(end):0
+ if(len&&end+8+len>buf.byteLength)throw Error('Incomplete binary chunk')
+ function walk(obj,name){
+ for(const [k,o] of Object.entries(obj)){
+ if(!o||typeof o!=='object')continue
+ if(k.endsWith('Texture')&&Number.isInteger(o.index)){
+ const tex=doc.textures?.[o.index]
+ for(const src of [tex,...Object.values(tex?.extensions||{})])if(Number.isInteger(src?.source)){
+ if(!slots.has(src.source))slots.set(src.source,[])
+ slots.get(src.source).push(name+' / '+k.replace('Texture',''))
+ }
+ }else walk(o,name)
+ }
+ }
+ ;(doc.materials||[]).forEach((m,i)=>walk(m,m.name||'Material '+i))
+ let missed=0,scanned=0,weight=0
+ for(const [i,im] of images.entries()){
+ const view=doc.bufferViews?.[im.bufferView],off=view?.byteOffset??0,n=view?.byteLength
+ if(view?.buffer!==0||!Number.isInteger(off)||!Number.isInteger(n)||off<0||n<=0||off+n>len||!['image/png','image/jpeg','image/webp'].includes(im.mimeType)){missed++;continue}
+ scanned+=n
+ if(scanned>256*MiB)throw Error('Image scan limit exceeded')
+ const bytes=new Uint8Array(buf,end+8+off,n)
+ const hash=new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)).join('.')
+ if(!groups.has(hash)){
+ const blob=new Blob([bytes],{type:im.mimeType})
+ let bitmap
+ try{bitmap=await createImageBitmap(blob)}catch{missed++;continue}
+ const w=bitmap.width,h=bitmap.height
+ bitmap.close()
+ weight+=cost(w,h)
+ if(weight>512*MiB)throw Error('Use the Python CLI for textures above 512 MiB decoded')
+ groups.set(hash,{name:im.name||'Image '+i,w,h,bytes:cost(w,h),ids:[],url:URL.createObjectURL(blob),uses:[],lock:false})
+ }
+ const r=groups.get(hash)
+ r.ids.push(i)
+ r.uses.push(...(slots.get(i)||[]))
+ }
+ skips=missed
+ $('label').textContent=file.name
+ populate([...groups.values()])
+ display(null)
+ $('status').textContent=missed?'Some images could not be read. Totals are partial.':images.length?'':'No embedded textures found. Geometry alone has no texture cost.'
+ if(render){
+ const manager=new T.LoadingManager()
+ manager.setURLModifier(url=>{if(!url.startsWith('blob:'))throw Error('Only embedded resources are allowed');return url})
+ try{
+ if(missed)throw Error()
+ const gltf=await new GLTFLoader(manager).parseAsync(buf,'')
+ display(gltf.scene)
+ }catch{$('hint').textContent='Preview unavailable for this GLB. Check compression or extensions.'}
+ }
+ }catch(err){$('status').textContent='Could not open file. '+err.message+' · Previous results retained.'}
+ finally{busy=false}
+}
+$('openFile').onclick=()=>$('file').click()
+$('file').onchange=e=>{audit(e.target.files[0]);e.target.value=''}
+window.ondragover=e=>{e.preventDefault();document.body.classList.add('drag')}
+window.ondragleave=()=>document.body.classList.remove('drag')
+window.ondrop=e=>{e.preventDefault();document.body.classList.remove('drag');audit(e.dataTransfer.files[0])}
+function example(){
+ if(busy)return
+ const group=new T.Group(),data=[]
+ function surface(name,size,color,draw,ids){
+ const c=document.createElement('canvas')
+ c.width=c.height=size
+ const g=c.getContext('2d')
+ g.scale(size/512,size/512)
+ g.fillStyle=color
+ g.fillRect(0,0,512,512)
+ draw(g)
+ const thumb=document.createElement('canvas')
+ thumb.width=thumb.height=64
+ thumb.getContext('2d').drawImage(c,0,0,64,64)
+ data.push({name,ids,w:size,h:size,url:thumb.toDataURL(),bytes:cost(size,size),uses:['Illustrative base color'],lock:false})
+ const map=new T.CanvasTexture(c)
+ map.colorSpace=T.SRGBColorSpace
+ return new T.MeshStandardMaterial({map,roughness:.52})
+ }
+ const shell=surface('Enamel shell',2048,'#f76425',g=>{
+ g.fillStyle='#452414'
+ g.font='bold 19px monospace'
+ g.fillText('FIELD  /  08',34,475)
+ for(let i=0;i<8;i++)g.fillRect(381+i*12,453,6,23)
+ g.fillRect(34,427,442,3)
+ },[0,1])
+ const screen=surface('Signal display',2048,'#112529',g=>{
+ g.fillStyle='#bcfca4'
+ g.font='bold 30px monospace'
+ g.fillText('CH  08',38,70)
+ g.fillText('98.6 MHz',320,70)
+ for(let i=0;i<75;i++){
+ const h=12+185*Math.abs(Math.sin(i*.28)*Math.cos(i*.11))
+ g.fillRect(34+i*6,245-h/2,4,h)
+ }
+ for(let i=0;i<45;i++)g.fillRect(34+i*10,399,2,i%5?13:35)
+ g.fillStyle='#ff9066'
+ g.fillRect(292,380,6,77)
+ },[2])
+ const grip=surface('Rubber grip',1024,'#252b30',g=>{
+ g.fillStyle='#121719'
+ for(let i=0;i<512;i+=12)g.fillRect(i,0,4,512)
+ },[3])
+ const dark=new T.MeshStandardMaterial({color:0x20232a}),cream=new T.MeshStandardMaterial({color:0xfff3d4})
+ function box(w,h,d,x,y,z,m,r=.04){
+ const mesh=new T.Mesh(new RoundedBoxGeometry(w,h,d,3,r),m)
+ mesh.position.set(x,y,z)
+ group.add(mesh)
+ }
+ box(3,1.93,.82,0,0,0,shell,.15)
+ box(2.07,1.25,.2,-.29,.15,.425,dark,.1)
+ box(1.88,1.07,.03,-.29,.15,.528,screen,.04)
+ for(const x of [-1,1])box(.14,.45,.2,x,1.13,0,dark)
+ box(2.14,.19,.22,0,1.36,0,grip)
+ for(const y of [.46,-.17]){
+ for(const [r,z,m] of [[.266,.47,dark],[.21,.59,cream]]){
+ const dial=new T.Mesh(new T.CylinderGeometry(r,r,.16,48),m)
+ dial.rotation.x=Math.PI/2
+ dial.position.set(1.08,y,z)
+ group.add(dial)
+ }
+ box(.03,.15,.01,1.08,y+.085,.675,dark)
+ }
+ for(let i=0;i<6;i++)box(.2,.106,.09,-1.1+i*.26,-.56,.44,i===0?cream:dark,.02)
+ $('status').textContent=''
+ $('label').textContent='FIELD RADIO   /   SIMULATED INVENTORY'
+ $('hint').textContent=render?'Drag to orbit · Scroll to zoom':'WebGL unavailable. Texture analysis still works.'
+ $('target').value=32
+ $('floor').value=256
+ skips=0
+ display(group)
+ populate(data)
+}
+$('demo').onclick=example
+example()
+</script></body></html>
